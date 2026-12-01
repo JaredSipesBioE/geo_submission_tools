@@ -15,6 +15,10 @@ library(digest)
 
 library(parallel)
 
+# for moving and copying files more quickly across different file systems
+
+library(fs)
+
 read_in_wkshts <- function(files, skip){
   
   dfs <- lapply(seq_len(nrow(files)), function(i){
@@ -309,9 +313,9 @@ create_output_folder <- function(save_dir, move_or_copy, annot_wksh_merge_data, 
     # ... copy or move ...
 
     ok[ix] <- if (move_or_copy) {
-      file.rename(matches[ix], dest[ix])
+      fS::file_move(matches[ix], dest[ix])
     } else {
-      file.copy(matches[ix], dest[ix], overwrite = TRUE, copy.mode = FALSE)
+      fs::file_copy(matches[ix], dest[ix], overwrite = TRUE, copy.mode = FALSE)
     }
     
     
@@ -362,13 +366,40 @@ calculate_MD5_checksums <- function(folder, fastq = F){
     
     ncores <- detectCores() %/% 2
     
+    
     f <- function(i) {
       digest(i, algo = "md5", file = T)
     }
     
     cl <- makeCluster(ncores)
     clusterEvalQ(cl, library(digest))
-    check_files <- parLapply(cl, files_to_process, f)
+    
+    # Create chunks
+    chunk_size <- ncores * 2
+    chunks <- split(files_to_process, ceiling(seq_along(files_to_process) / chunk_size))
+    
+    
+    res <- vector("list", length(chunks))
+    n_done <- 0
+    
+    for(c in chunks){
+
+      res[[c]] <- parLapply(cl, chunks[[c]], f)
+      n_done <- n_done + length(chunks[[c]])
+      
+      shinyWidgets::updateProgressBar(
+        session = session,
+        id = "pb_checksums",
+        value = n_done,
+        total = length(files_to_process),
+        title = paste("Files", done, "of", n)
+      )
+      
+    }
+    
+    check_files <- unlist(res, recursive = F)
+    
+    # check_files <- parLapply(cl, files_to_process, f)
     stopCluster(cl)
     
   } else(
