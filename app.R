@@ -1010,11 +1010,16 @@ server <- function(input, output, session) {
     
     dir_loc <- paste0(selected_save_dir(), "/files_for_GEO_submission")
     
-    #checksums for processed dfs
-    checksums_proc_df <- calculate_MD5_checksums(dir_loc, fastq = F)
     
+    checksums <- calculate_MD5_checksums(dir_loc)
+    
+    #checksums for processed dfs
+    checksums_proc_df <- data.frame(FileNameFastQ = checksums$FileNameFastQ, 
+                                    MD5_Checksum_FastQ = checksums$MD5_Checksum_FastQ)
     #checksums for raw datafiles
-    checksums_raw_df <- calculate_MD5_checksums(dir_loc, fastq = T)
+    checksums_raw_df <- data.frame(FileNameProcessed = checksums$FileNameProcessed, 
+                                   MD5_Checksum_Processed = checksums$MD5_Checksum_Processed)
+    
     
     
     output$MD5_Checksum_FASTQ_Table <- DT::renderDT({

@@ -301,7 +301,7 @@ create_output_folder <- function(save_dir, move_or_copy, annot_wksh_merge_data, 
   dest <- file.path(dir_loc, basename(matches))
   
   
-  chunk_size <- max(1L, ceiling(n / 100))             # ~100 progress updates total
+  chunk_size <- max(1L, ceiling(n / 50))             # ~50 progress updates total
   chunks <- split(seq_len(n), ceiling(seq_len(n) / chunk_size))
   
   
@@ -313,7 +313,7 @@ create_output_folder <- function(save_dir, move_or_copy, annot_wksh_merge_data, 
     # ... copy or move ...
 
     ok[ix] <- if (move_or_copy) {
-      fS::file_move(matches[ix], dest[ix])
+      fs::file_move(matches[ix], dest[ix])
     } else {
       fs::file_copy(matches[ix], dest[ix], overwrite = TRUE, copy.mode = FALSE)
     }
@@ -341,19 +341,18 @@ create_output_folder <- function(save_dir, move_or_copy, annot_wksh_merge_data, 
 # set fastq to T to get the fastq checksums, otherwise get checksumts for processed files only. 
 
 
-calculate_MD5_checksums <- function(folder, fastq = F){
+calculate_MD5_checksums <- function(folder, session = shiny::getDefaultReactiveDomain()){
   
   # Set folder path
   folder_path <- folder
   
   # Get all files in the folder
   
-  if(fastq){
-    files_to_process <- list.files(folder_path, pattern = ".gz$", full.names = TRUE)
-  }
-  else{
-    files_to_process <- list.files(folder_path, pattern = ".dcc$|.xlsx$|.pkc$", full.names = TRUE)
-  }
+
+    files_to_process_fastq <- list.files(folder_path, pattern = ".gz$", full.names = TRUE)
+
+    files_to_process_other <- list.files(folder_path, pattern = ".dcc$|.xlsx$|.pkc$", full.names = TRUE)
+
   
   
   # run process in parallel to save time.
@@ -362,9 +361,9 @@ calculate_MD5_checksums <- function(folder, fastq = F){
   
   if(!is.na(ncores)){
     
-    # use half of available cores
+    # use most available cores
     
-    ncores <- detectCores() %/% 2
+    ncores <- detectCores() - 2
     
     
     f <- function(i) {
@@ -374,55 +373,87 @@ calculate_MD5_checksums <- function(folder, fastq = F){
     cl <- makeCluster(ncores)
     clusterEvalQ(cl, library(digest))
     
-    # Create chunks
+    
+
+    # chunk size set so there are two files per core
+    
     chunk_size <- ncores * 2
-    chunks <- split(files_to_process, ceiling(seq_along(files_to_process) / chunk_size))
     
-    
-    res <- vector("list", length(chunks))
+    n <- length(files_to_process_fastq) + length(files_to_process_other)
     n_done <- 0
     
-    for(c in chunks){
+    # Create chunks fastq
+    
+    chunks_fastq <- split(files_to_process_fastq, ceiling(seq_along(files_to_process_fastq) / chunk_size))
+      
+    res <- vector("list", length(chunks_fastq))
 
-      res[[c]] <- parLapply(cl, chunks[[c]], f)
-      n_done <- n_done + length(chunks[[c]])
+    
+    for(c in seq_along(chunks_fastq)){
+
+      res[[c]] <- parLapply(cl, chunks_fastq[[c]], f)
+      n_done <- n_done + length(chunks_fastq[[c]])
       
       shinyWidgets::updateProgressBar(
         session = session,
         id = "pb_checksums",
         value = n_done,
-        total = length(files_to_process),
-        title = paste("Files", done, "of", n)
+        total = n,
+        title = paste("Files", n_done, "of", n)
       )
       
     }
     
-    check_files <- unlist(res, recursive = F)
+    check_files_fastq <- unlist(res, recursive = T)
+    
+    # Create chunks other files
+    
+    chunks_other <- split(files_to_process_other, ceiling(seq_along(files_to_process_other) / chunk_size))
+    
+    res_2 <- vector("list", length(chunks_other))
+    
+    
+    for(c in seq_along(chunks_other)){
+      
+      res_2[[c]] <- parLapply(cl, chunks_other[[c]], f)
+      n_done <- n_done + length(chunks_other[[c]])
+      
+      shinyWidgets::updateProgressBar(
+        session = session,
+        id = "pb_checksums",
+        value = n_done,
+        total = n,
+        title = paste("Files", n_done, "of", n)
+      )
+      
+    }
+    
+    check_files_other <- unlist(res_2, recursive = T)
     
     # check_files <- parLapply(cl, files_to_process, f)
     stopCluster(cl)
     
-  } else(
+  } else{
     
     # run if for some reason detect cores returns NA
     
-    check_files <- sapply(files_to_process, digest, algo = "md5", file = TRUE)
+    check_files_fastq <- sapply(files_to_process_fastq, digest, algo = "md5", file = TRUE)
     
-  )
+    check_files_other <- sapply(files_to_process_other, digest, algo = "md5", file = TRUE)
+    
+  }
   
 
 
   
   # Create a data frame with filenames and their checksums
-  checksum_data <- data.frame(
-    FileName = basename(files_to_process),
-    MD5_Checksum = check_files,
-    stringsAsFactors = FALSE
+  checksum_data <- list(
+    FileNameFastQ = basename(files_to_process_fastq),
+    MD5_Checksum_FastQ = check_files_fastq,
+    FileNameProcessed = basename(files_to_process_other),
+    MD5_Checksum_Processed = check_files_other
   )
-  
-  # get rid of rownames
-  rownames(checksum_data) <- NULL
-  
+
   return(checksum_data)
 }
 
