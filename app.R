@@ -1003,27 +1003,52 @@ server <- function(input, output, session) {
     
   })
   
-  # On Yes, Proceed to generate checksums and display table
+  # On Yes, Proceed to generate checksums
+  
+  # set up checksums value to be modified later
+  
+  checksums <- reactiveVal(NULL)
   
   
   observeEvent(input$confirm_gen_checksums, {
     
     dir_loc <- paste0(selected_save_dir(), "/files_for_GEO_submission")
     
+    # calculate, store to checksums
+    checksums(calculate_MD5_checksums(dir_loc))
     
-    checksums <- calculate_MD5_checksums(dir_loc)
+  })
+  
+  # get processed files table
+  
+  checksums_proc_df <- reactive({
+    req(checksums())
+    
+    df <- checksums()
     
     #checksums for processed dfs
-    checksums_proc_df <- data.frame(FileNameFastQ = checksums$FileNameFastQ, 
-                                    MD5_Checksum_FastQ = checksums$MD5_Checksum_FastQ)
+    checksums_proc_df <- data.frame(FileNameFastQ = df$FileNameFastQ, 
+                                    MD5_Checksum_FastQ = df$MD5_Checksum_FastQ)
+    
+  })
+  
+  # get raw files checksum table
+  
+  checksums_raw_df <- reactive({
+    req(checksums())
+    
+    df <- checksums()
+    
     #checksums for raw datafiles
-    checksums_raw_df <- data.frame(FileNameProcessed = checksums$FileNameProcessed, 
-                                   MD5_Checksum_Processed = checksums$MD5_Checksum_Processed)
+    checksums_raw_df <- data.frame(FileNameProcessed = df$FileNameProcessed, 
+                                   MD5_Checksum_Processed = df$MD5_Checksum_Processed)
+    
+  })
     
     
     
     output$MD5_Checksum_FASTQ_Table <- DT::renderDT({
-      data <- checksums_proc_df
+      data <- checksums_proc_df()
       DT::datatable(data, selection = "multiple", 
                     options = list(extensions = 'Scroller',
                                    deferRender = TRUE,
@@ -1034,7 +1059,7 @@ server <- function(input, output, session) {
     })
     
     output$MD5_Checksum_Other_Table <- DT::renderDT({
-      data <- checksums_raw_df
+      data <- checksums_raw_df()
       DT::datatable(data, selection = "multiple", 
                     options = list(extensions = 'Scroller',
                                    deferRender = TRUE,
@@ -1044,10 +1069,29 @@ server <- function(input, output, session) {
       )
     })
     
-    
-  })
   
+  
+  
+  # Create Workbook and input
+  
+  GEO_submission <- reactive({
+    req(checksums_proc_df)
+    req(checksums_raw_df)
+    
+    checksums_raw_df()
+  })
 
+  
+  # Allow Download of Final GEO Submission Excel
+  
+  output$download_GEO_submission <- downloadHandler(
+    
+    filename = paste0("GEO_Submission", Sys.Date() ,".xlsx"),
+    content = function(file) {
+      write_xlsx(GEO_submission(), file)
+    }
+  )
+    
   
   
 
