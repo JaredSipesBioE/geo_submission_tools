@@ -315,7 +315,7 @@ create_output_folder <- function(save_dir, move_or_copy, annot_wksh_merge_data, 
     ok[ix] <- if (move_or_copy) {
       fs::file_move(matches[ix], dest[ix])
     } else {
-      fs::file_copy(matches[ix], dest[ix], overwrite = TRUE, copy.mode = FALSE)
+      fs::file_copy(matches[ix], dest[ix])
     }
     
     
@@ -455,6 +455,37 @@ calculate_MD5_checksums <- function(folder, session = shiny::getDefaultReactiveD
   )
 
   return(checksum_data)
+}
+
+
+
+### helper function for inserting blank cells into excel doc.
+# thanks to Claude, as I don't understand enough VBS for this
+# A VBS script is called, as native R functions do not handle Excel insertions well. 
+
+insert_cells <- function(workbook, sheet, range,
+                         shift = c("down", "right"),
+                         vbs = paste0(getwd(), "/input_data/insert_cells.vbs")) {
+  shift <- match.arg(shift)
+  workbook <- normalizePath(workbook, winslash = "\\", mustWork = TRUE)
+  
+  out <- system2(
+    "cscript",
+    args = c("//nologo",
+             shQuote(vbs, type = "cmd"),
+             shQuote(workbook, type = "cmd"),
+             shQuote(sheet, type = "cmd"),
+             shQuote(range, type = "cmd"),
+             shift),
+    stdout = TRUE, stderr = TRUE
+  )
+  
+  status <- attr(out, "status")
+  if (!is.null(status) && status != 0) {
+    stop("VBScript failed: ", paste(out, collapse = "\n"))
+  }
+  message(paste(out, collapse = "\n"))
+  invisible(TRUE)
 }
 
 

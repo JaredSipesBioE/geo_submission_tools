@@ -18,7 +18,9 @@ library(shinyWidgets)
 library(bslib)
 library(DT)
 
+# create and modify excel docs for downloading
 library(writexl)
+library(openxlsx2)
 
 library(awn)
 
@@ -1078,7 +1080,12 @@ server <- function(input, output, session) {
     req(checksums_proc_df)
     req(checksums_raw_df)
     
-    checksums_raw_df()
+    
+    # load the workbook template
+    wb <- openxlsx2::wb_load(file = paste0(getwd(), "/input_data/seq_template.xlsx"))
+    
+    wb
+    
   })
 
   
@@ -1086,9 +1093,9 @@ server <- function(input, output, session) {
   
   output$download_GEO_submission <- downloadHandler(
     
-    filename = paste0("GEO_Submission", Sys.Date() ,".xlsx"),
+    filename = paste0("GEO_Submission_", Sys.Date() ,".xlsx"),
     content = function(file) {
-      write_xlsx(GEO_submission(), file)
+      openxlsx2::wb_save(GEO_submission(), file)
     }
   )
     
