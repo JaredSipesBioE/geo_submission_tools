@@ -1082,36 +1082,131 @@ server <- function(input, output, session) {
     req(geo_sample_data)
     
     
-    geo_sample_data <- geo_sample_data()
+    annot_file_name   <- input$annot_file_name
+    other_attr_cols   <- input$other_attr_cols
+    geo_sample_data   <- geo_sample_data()
+    checksums_raw_df  <- checksums_raw_df()
+    checksums_proc_df <- checksums_proc_df()
     
     
     # load the workbook template
     wb <- openxlsx2::wb_load(file = paste0(getwd(), "/input_data/seq_template.xlsx"))
     
-    # temp keep data to copy back in
-    src <- wb_data(wb, sheet = "Metadata", dims = "A42:BB1988", col_names = F)
+    # save a temporary copy of the workbook at the destination for modification
     
-    #clear the entire Metadata wb after row 42 
+    openxlsx2::wb_save(wb, file = paste0(getwd(), "/input_data/temp_seq_template.xlsx"))
     
-    wb$clean_sheet(sheet = "Metadata", dims = "A42:BB1988")
     
-    # add the sample data
+    nrows_geo <- nrow(geo_sample_data)
+    
+    # print(nrows_geo)
+    
+    # get number of attribute cols to add
+    
+    n_attr_cols <- length(input$other_attr_cols)
+    
+    # print(n_attr_cols)
+    
+    
+    if(n_attr_cols > 0){
+      #shift the header left requisite number of rows 
+        insert_cells(paste0(getwd(), "/input_data/temp_seq_template.xlsx"), "Metadata", "H38", as.character(n_attr_cols), shift = "right")
+    }
+    
+    # insert entire row at position 40
+    insert_cells(paste0(getwd(), "/input_data/temp_seq_template.xlsx"), "Metadata", "40:40", as.character(nrows_geo), shift = "down")
+    
+    # load the workbook template
+    wb <- openxlsx2::wb_load(file = paste0(getwd(), "/input_data/temp_seq_template.xlsx"))
+    
+    
+    
+    # add the sample data up to ROI
     
     wb$add_data(
       sheet     = "Metadata",
-      x         = geo_sample_data,
+      x         = geo_sample_data[, 1:9],
       start_col = "A",
       start_row = 39,
       col_names = F
     )
     
-    
-    next_row <- 42 + nrow(geo_sample_data)
+    # add attribute cols if needed
+    if(n_attr_cols > 0){
+      wb$add_data(
+        sheet     = "Metadata",
+        x         = geo_sample_data[, 10:(9+n_attr_cols)],
+        start_col = openxlsx::int2col(10),
+        start_row = 38, # must be up one row higher because col names are being copied. 
+        col_names = T
+      )
       
-    wb$copy_cells(sheet = "Metadata",
-                  dims  = sprintf("A%d", next_row), 
-                  data  = src
-                  )
+    }
+    
+    # add remainder after attribute cols
+    wb$add_data(
+      sheet     = "Metadata",
+      x         = geo_sample_data[, (10+n_attr_cols):ncol(geo_sample_data)],
+      start_col = openxlsx::int2col(10+n_attr_cols),
+      start_row = 39,
+      col_names = F
+    )
+    
+    # add MD5 Checksums
+    
+    wb$add_data(
+      sheet     = "MD5 Checksums",
+      x         = checksums_raw_df,
+      start_col = "A",
+      start_row = 9,
+      col_names = F
+    )
+    
+    
+    wb$add_data(
+      sheet     = "MD5 Checksums",
+      x         = checksums_proc_df,
+      start_col = "F",
+      start_row = 9,
+      col_names = F
+    )
+    
+    # need to add PAIRED-END Experiments
+    
+    paired_end <- geo_sample_data |> select(starts_with("FASTQ"))
+    
+    adj_rows <- 0 # no adjustment till needed
+    for(n in 1:ncol(paired_end)){
+      
+      if(n%%2 == 1){
+        start <- "A" # if odd
+      } else {
+        start <- "B" # if even
+      }
+      
+      wb$add_data(
+        sheet     = "Metadata",
+        x         = paired_end[,n],
+        start_col = start,
+        start_row = 66 + nrows_geo + adj_rows, # adjust start point based on number of rows added
+        col_names = F
+      )
+      
+      if(n%%2 == 0){ # if even, adjust starting position to keep adding below for the next pair
+        adj_rows <- adj_rows + nrow(paired_end)
+      }
+      
+    }
+    
+    
+    wb$add_data(
+      sheet     = "Metadata",
+      x         = paired_end[,1:2],
+      start_col = "A",
+      start_row = 66 + nrows_geo, # adjust start point based on number of rows added
+      col_names = F
+    )
+    
     
   })
   

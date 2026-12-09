@@ -216,6 +216,10 @@ create_GEO_sample_records <- function(annotations, dcc_fastq_map, PKC_file_name,
       vals[is.na(vals) | trimws(vals) == ""] <- "NA" # make NA or whitespace "NA" for GEO
       df[[name]] <- vals
     }
+    if(col == "NA"){ # for not selected cols, put NA
+      vals <- rep(NA, nrow(df))
+      df[[name]] <- vals
+    }
   }
   
   # Add other required cols and processed datafile columns
@@ -463,9 +467,10 @@ calculate_MD5_checksums <- function(folder, session = shiny::getDefaultReactiveD
 # thanks to Claude, as I don't understand enough VBS for this
 # A VBS script is called, as native R functions do not handle Excel insertions well. 
 
-insert_cells <- function(workbook, sheet, range,
+
+insert_cells <- function(workbook, sheet, range, num_insert,
                          shift = c("down", "right"),
-                         vbs = paste0(getwd(), "/input_data/insert_cells.vbs")) {
+                         vbs =  paste0(getwd(), "/input_data/insert_cells.vbs")) {
   shift <- match.arg(shift)
   workbook <- normalizePath(workbook, winslash = "\\", mustWork = TRUE)
   
@@ -476,6 +481,7 @@ insert_cells <- function(workbook, sheet, range,
              shQuote(workbook, type = "cmd"),
              shQuote(sheet, type = "cmd"),
              shQuote(range, type = "cmd"),
+             shQuote(num_insert, type = "cmd"),
              shift),
     stdout = TRUE, stderr = TRUE
   )
