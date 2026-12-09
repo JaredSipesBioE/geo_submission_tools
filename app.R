@@ -1079,14 +1079,43 @@ server <- function(input, output, session) {
   GEO_submission <- reactive({
     req(checksums_proc_df)
     req(checksums_raw_df)
+    req(geo_sample_data)
+    
+    
+    geo_sample_data <- geo_sample_data()
     
     
     # load the workbook template
     wb <- openxlsx2::wb_load(file = paste0(getwd(), "/input_data/seq_template.xlsx"))
     
-    wb
+    # temp keep data to copy back in
+    src <- wb_data(wb, sheet = "Metadata", dims = "A42:BB1988", col_names = F)
+    
+    #clear the entire Metadata wb after row 42 
+    
+    wb$clean_sheet(sheet = "Metadata", dims = "A42:BB1988")
+    
+    # add the sample data
+    
+    wb$add_data(
+      sheet     = "Metadata",
+      x         = geo_sample_data,
+      start_col = "A",
+      start_row = 39,
+      col_names = F
+    )
+    
+    
+    next_row <- 42 + nrow(geo_sample_data)
+      
+    wb$copy_cells(sheet = "Metadata",
+                  dims  = sprintf("A%d", next_row), 
+                  data  = src
+                  )
     
   })
+  
+  # copy back in the rest of the page
 
   
   # Allow Download of Final GEO Submission Excel
